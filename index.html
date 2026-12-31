@@ -400,9 +400,12 @@
     const solid = solidOf(a.sides);
     const body = solidMat(a.colorKey);
     while (dieGroup.children.length) dieGroup.remove(dieGroup.children[0]);
-    const n = a.values.length, spacing = 2.4;
+    const n = a.values.length;
     a.solid = solid;
-    a.halfW = ((n - 1) * spacing) / 2 + 1.4;
+    const hx = Math.max(2.5, 1.9 * Math.sqrt(n) + 1), hz = hx * 0.55;   // tamanho da mesa
+    a.frames = simulateDice(n, hx, hz);
+    a.halfW = hx + 1.4;
+    a.halfZ = hz + 1.4;
     a.dice3 = a.values.map((v, i) => {
       const root = new T.Group();
       const mesh = new T.Mesh(solid.geometry, body);
@@ -418,8 +421,56 @@
       // pose final: a face sorteada para cima, com giro aleatório em volta do eixo vertical
       const qN = new T.Quaternion().setFromUnitVectors(solid.faces[v - 1].normal, new T.Vector3(0, 1, 0));
       const qYaw = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.random() * Math.PI * 2);
-      return { root, x: (i - (n - 1) / 2) * spacing, targetQ: qYaw.multiply(qN) };
+      return { root, targetQ: qYaw.multiply(qN) };
     });
+  }
+
+  // Simulação física simples (uma vez por rolagem): queda, quique, atrito e colisão entre dados.
+  // Devolve, para cada quadro (60 por segundo), a posição [x, altura, z] de cada dado.
+  function simulateDice(n, hx, hz) {
+    const R = 1.1, G = 30, dt = 1 / 60;          // raio aproximado do dado e gravidade
+    const dice = Array.from({ length: n }, () => ({
+      x: (Math.random() * 2 - 1) * hx * 0.8, z: hz * 0.9,   // lançados da frente da mesa
+      y: 6 + Math.random() * 4, vx: (Math.random() * 2 - 1) * 8, vy: 0, vz: -(6 + Math.random() * 6),
+    }));
+    const frames = [];
+    let still = 0;
+    for (let step = 0; step < 900 && still < 40; step++) {
+      for (const d of dice) {
+        d.vy -= G * dt;
+        d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt;
+        if (d.y < 0) {                              // toque na mesa: quica e perde energia
+          d.y = 0;
+          d.vy = Math.abs(d.vy) > 3 ? -d.vy * 0.4 : 0;
+          d.vx *= 0.85; d.vz *= 0.85;               // atrito no quique
+        }
+        if (d.y === 0) { d.vx *= 0.97; d.vz *= 0.97; }   // atrito de rolagem na mesa
+      }
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const a = dice[i], b = dice[j];
+        if (Math.abs(a.y - b.y) > 2 * R) continue;  // um dado passando por cima do outro não colide
+        let dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz);
+        if (dist >= 2 * R) continue;
+        if (dist < 1e-6) { dx = 1; dz = 0; dist = 1e-6; }
+        const nx = dx / dist, nz = dz / dist, push = (2 * R - dist) / 2;
+        a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+        const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;   // velocidade de aproximação
+        if (rv < 0) {                                // impulso elástico, com perda de energia
+          const imp = -0.7 * rv / 2;
+          a.vx -= imp * nx; a.vz -= imp * nz; b.vx += imp * nx; b.vz += imp * nz;
+        }
+      }
+      for (const d of dice) {                       // mantém os dados dentro da mesa
+        if (d.x > hx) { d.x = hx; d.vx = -Math.abs(d.vx) * 0.4; }
+        if (d.x < -hx) { d.x = -hx; d.vx = Math.abs(d.vx) * 0.4; }
+        if (d.z > hz) { d.z = hz; d.vz = -Math.abs(d.vz) * 0.4; }
+        if (d.z < -hz) { d.z = -hz; d.vz = Math.abs(d.vz) * 0.4; }
+      }
+      frames.push(dice.map((d) => [d.x, d.y, d.z]));
+      const moving = dice.some((d) => d.y > 0 || Math.hypot(d.vx, d.vz) > 0.05);
+      still = moving ? 0 : still + 1;
+    }
+    return frames;
   }
 
   // giro que desacelera: 0 no fim
@@ -427,6 +478,9 @@
   function tumble(s, i) {
     return new T.Quaternion().setFromEuler(new T.Euler(s * 1.1 + i * 0.5, s * 0.8, s * 0.6 + i * 0.7));
   }
+
+  // quadro da simulação correspondente ao instante t (0 a 1) da animação
+  const frameAt = (t, count) => Math.min(count - 1, Math.floor(t * count));
 
   function render3D(now, a) {
     const cw = glEl.clientWidth, ch = glEl.clientHeight;
@@ -439,7 +493,8 @@
     camera.updateProjectionMatrix();
     // afasta a câmera o bastante para caber todos os dados
     // margem de 25%: a perspectiva e o giro dos dados nas pontas exigem folga além do cálculo exato
-    const D = Math.max(7.5, 1.25 * a.halfW / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect));
+    const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
+    const D = Math.max(7.5, 1.25 * a.halfW / (tanHalf * camera.aspect), 1.25 * a.halfZ * 1.4 / tanHalf);
     camera.position.set(0, D * 0.72, D * 0.69);
     camera.lookAt(0, 0.5, 0);
 
@@ -452,8 +507,9 @@
       d.root.quaternion.copy(q);
       let minY = Infinity;                // assenta o dado na mesa
       for (const v of a.solid.verts) minY = Math.min(minY, tmp.v.copy(v).applyQuaternion(q).y);
-      const bounce = t < 1 ? Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * 1.4 : 0;
-      d.root.position.set(d.x, -minY + bounce, 0);
+      // posição vem da simulação física deste quadro (altura 0 = encostado na mesa)
+      const p = a.frames[frameAt(t, a.frames.length)][i];
+      d.root.position.set(p[0], -minY + p[1], p[2]);
     });
     renderer.render(scene, camera);
   }
