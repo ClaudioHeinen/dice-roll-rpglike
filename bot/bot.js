@@ -1,7 +1,7 @@
 // Bot do Discord: comandos /rolar, /roll e /r com animação em mensagem editada.
 // Requer discord.js v14 e as variáveis: DISCORD_TOKEN, DISCORD_CLIENT_ID
 // (opcional: DISCORD_GUILD_ID para registrar o comando na hora, em um servidor só).
-import { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder } from 'discord.js';
+import { Client, EmbedBuilder, GatewayIntentBits, REST, Routes, SlashCommandBuilder } from 'discord.js';
 import { parseCommand, roll, randomInt, notation, faceLabel } from '../dice.js';
 
 const { DISCORD_TOKEN, DISCORD_CLIENT_ID, DISCORD_GUILD_ID } = process.env;
@@ -16,6 +16,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const COMMAND_NAMES = ['rolar', 'roll', 'r'];
 
+// Tipo do resultado -> cor da barra lateral do embed
+const COLORS = {
+  Dano: 0xE74C3C,     // vermelho
+  Cura: 0x2ECC71,     // verde
+  Efeito: 0x9B59B6,   // roxo
+  Ataque: 0xE67E22,   // laranja
+  Teste: 0x3498DB,    // azul
+};
+
 const commands = COMMAND_NAMES.map((name) =>
   new SlashCommandBuilder()
     .setName(name)
@@ -25,6 +34,11 @@ const commands = COMMAND_NAMES.map((name) =>
         .setDescription('Ex.: 1d20 +10 "Ataque", 4d6-< "Atributo", 2d20-> "Desvantagem"')
         .setRequired(true)
         .setMaxLength(100))
+    .addStringOption((o) =>
+      o.setName('tipo')
+        .setDescription('Cor do resultado (opcional)')
+        .setRequired(false)
+        .addChoices(...Object.keys(COLORS).map((t) => ({ name: t, value: t }))))
     .toJSON());
 
 async function registerCommands() {
@@ -34,6 +48,12 @@ async function registerCommands() {
     : Routes.applicationCommands(DISCORD_CLIENT_ID);
   await rest.put(route, { body: commands });
   console.log(`Comandos ${COMMAND_NAMES.map((n) => '/' + n).join(', ')} registrados (${DISCORD_GUILD_ID ? 'servidor' : 'global'}).`);
+}
+
+// Sem tipo: texto simples. Com tipo: embed com a cor do tipo.
+function message(text, tipo) {
+  if (!tipo) return { content: text, embeds: [] };
+  return { content: '', embeds: [new EmbedBuilder().setColor(COLORS[tipo]).setDescription(text)] };
 }
 
 function formatRoll(r, label) {
@@ -65,6 +85,7 @@ client.on('interactionCreate', async (interaction) => {
   } catch (err) {
     return interaction.reply({ content: `❌ ${err.message}`, ephemeral: true });
   }
+  const tipo = interaction.options.getString('tipo');
 
   try {
     await interaction.deferReply();
@@ -74,11 +95,11 @@ client.on('interactionCreate', async (interaction) => {
     for (let f = 0; f < FRAMES; f++) {
       const fake = Array.from({ length: spec.qty }, () => randomInt(spec.sides));
       const faces = fake.map((v) => `\`${faceLabel(spec.sides, v)}\``).join(' ');
-      await interaction.editReply(`🎲 Rolando **${title}**…  ${faces}`);
+      await interaction.editReply(message(`🎲 Rolando **${title}**…  ${faces}`, tipo));
       await sleep(FRAME_MS);
     }
 
-    await interaction.editReply(formatRoll(roll(spec), label));
+    await interaction.editReply(message(formatRoll(roll(spec), label), tipo));
   } catch (err) {
     console.error('Erro ao rolar:', err);
   }
