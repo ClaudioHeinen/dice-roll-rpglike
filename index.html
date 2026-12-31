@@ -42,6 +42,8 @@
   body[data-mesa="couro"] { background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--fundo) 60%, #fff) 0 1.5px, transparent 2.5px) 0 0 / 9px 9px, linear-gradient(135deg, var(--fundo), color-mix(in srgb, var(--fundo) 70%, #000)); }
   body[data-mesa="metal"] { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--fundo) 80%, #fff) 0 3px, var(--fundo) 3px 6px); }
   body[data-mesa="liso"] { background: var(--fundo); }
+  body[data-mesa="vidro"] { background: linear-gradient(115deg, rgba(190, 230, 255, .22) 0%, transparent 35%, rgba(190, 230, 255, .12) 60%, transparent 80%), var(--fundo); }
+  body[data-mesa="feltro"] { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .05) 0 1px, transparent 1px 3px), var(--fundo); }
   .stage::before { content: ''; position: absolute; inset: 12px; border-radius: 10px; background: var(--feltro, #1d5c44); box-shadow: inset 0 0 30px rgba(0, 0, 0, .45); }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
   #stage { pointer-events: none; }
@@ -208,6 +210,8 @@
       <option value="madeira">Madeira</option>
       <option value="couro">Couro</option>
       <option value="metal">Metal</option>
+      <option value="vidro">Vidro</option>
+      <option value="feltro">Feltro</option>
       <option value="liso">Liso</option>
     </select></label>
   </fieldset>
@@ -216,6 +220,10 @@
     <label>Dados <input type="color" id="t-dado"></label>
     <label>Números dos dados <input type="color" id="t-numero"></label>
     <label>Feltro (área onde os dados rolam) <input type="color" id="t-feltro"></label>
+  </fieldset>
+  <fieldset>
+    <legend>Som</legend>
+    <label><input type="checkbox" id="t-som" style="width:auto"> Som do dado batendo na mesa (muda com a textura)</label>
   </fieldset>
   <div class="linha"><button type="button" id="t-salvar" class="primary">Salvar</button><button type="button" id="t-restaurar">Restaurar padrão</button></div>
   <p id="config-msg" role="status"></p>
@@ -485,6 +493,7 @@
     a.solid = solid;
     const hx = Math.max(2.5, 1.9 * Math.sqrt(n) + 1), hz = hx * 0.55;   // tamanho da mesa
     a.frames = simulateDice(n, hx, hz);
+    a.eventos = a.frames.eventos; a.evIdx = 0;
     a.halfW = hx + 1.4;
     a.halfZ = hz + 1.4;
     a.dice3 = a.values.map((v, i) => {
@@ -521,12 +530,14 @@
       };
     });
     const frames = [];
+    const eventos = [];                              // impactos, para tocar o som no quadro certo
     let still = 0;
     for (let step = 0; step < 900 && still < 40; step++) {
       for (const d of dice) {
         d.vy -= G * dt;
         d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt;
         if (d.y < 0) {                              // toque na mesa: quica e perde energia
+          if (-d.vy > 2) eventos.push({ f: frames.length, v: Math.min(1, -d.vy / 12) });
           d.y = 0;
           d.vy = Math.abs(d.vy) > 3 ? -d.vy * 0.4 : 0;
           d.vx *= 0.85; d.vz *= 0.85;               // atrito no quique
@@ -543,6 +554,7 @@
         a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
         const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;   // velocidade de aproximação
         if (rv < 0) {                                // impulso elástico, com perda de energia
+          if (-rv > 1.5) eventos.push({ f: frames.length, v: Math.min(1, -rv / 10) });
           const imp = -0.7 * rv / 2;
           a.vx -= imp * nx; a.vz -= imp * nz; b.vx += imp * nx; b.vz += imp * nz;
         }
@@ -557,6 +569,7 @@
       const moving = dice.some((d) => d.y > 0 || Math.hypot(d.vx, d.vz) > 0.05);
       still = moving ? 0 : still + 1;
     }
+    frames.eventos = eventos;
     return frames;
   }
 
@@ -567,7 +580,7 @@
   }
 
   // quadro da simulação correspondente ao instante t (0 a 1) da animação
-  const frameAt = (t, count) => Math.min(count - 1, Math.floor(t * count));
+  const frameAt = (t, count) => Math.max(0, Math.min(count - 1, Math.floor(t * count)));   // rAF pode chegar antes do início
 
   function render3D(now, a) {
     const cw = glEl.clientWidth, ch = glEl.clientHeight;
@@ -585,8 +598,9 @@
     camera.position.set(0, D * 0.72, D * 0.69);
     camera.lookAt(0, 0.5, 0);
 
-    const t = Math.min(1, (now - a.t0) / DUR);
+    const t = Math.max(0, Math.min(1, (now - a.t0) / DUR));
     if (!tmp.v) tmp.v = new T.Vector3();
+    Som.eventos(a, frameAt(t, a.frames.length));
     a.dice3.forEach((d, i) => {
       const q = t < 0.8
         ? tumble(spinAt(t), i)
@@ -693,7 +707,9 @@
       use3d: Boolean(T && renderer && SOLIDS_3D.includes(cfg.sides)),
       t0: performance.now(), shown: values.map(() => 1), swapAt: values.map(() => 0), logged: false,
     };
+    Som.preparar();
     if (anim.use3d) buildDice3D(anim);
+    else Som.chuva(anim.qty);
   }
 
   function logRoll(a) {
@@ -757,7 +773,7 @@
       const v = t && t[k];
       if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) out[k] = v;
     }
-    if (t && ['madeira', 'couro', 'metal', 'liso'].includes(t.mesa)) out.mesa = t.mesa;
+    if (t && ['madeira', 'couro', 'metal', 'vidro', 'feltro', 'liso'].includes(t.mesa)) out.mesa = t.mesa;
     return out;
   }
 
@@ -789,6 +805,76 @@
   for (const id of [...CAMPOS_COR.map((k) => `#t-${k}`), '#t-mesa']) {
     $(id).addEventListener('input', () => aplicarTema(lerForm()));   // pré-visualização ao vivo
   }
+
+  // ---------- Sons gerados no navegador (sem arquivos, sem licença, sem custo) ----------
+  const Som = (() => {
+    const CHAVE_SOM = 'rpg-som';
+    // cada textura da mesa tem seu timbre: ruído filtrado (o estalo) + parciais (o corpo do som)
+    const PERFIS = {
+      madeira: { ruido: 2200, q: 2.5, tom: 880, parciais: [1, 2.7], cauda: 0.06, vol: 0.5 },
+      couro: { ruido: 420, q: 0.8, tom: 140, parciais: [1], cauda: 0.12, vol: 0.55 },
+      metal: { ruido: 4200, q: 3, tom: 2300, parciais: [1, 2.76, 5.4], cauda: 0.4, vol: 0.35 },
+      vidro: { ruido: 6500, q: 6, tom: 3100, parciais: [1, 2.0, 3.1], cauda: 0.55, vol: 0.3 },
+      feltro: { ruido: 800, q: 0.5, tom: 230, parciais: [1], cauda: 0.05, vol: 0.2 },
+      liso: { ruido: 3000, q: 1.5, tom: 1200, parciais: [1], cauda: 0.08, vol: 0.3 },
+    };
+    let ctx = null, ruido = null;
+    const ativo = () => localStorage.getItem(CHAVE_SOM) !== '0';
+    function preparar() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+        ruido = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.3), ctx.sampleRate);
+        const d = ruido.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    function batida(forca, ajuste = 1) {
+      if (!ativo()) return;
+      const c = preparar();
+      if (!c) return;
+      const p = PERFIS[TEMA.mesa] || PERFIS.madeira;
+      const t0 = c.currentTime;
+      const saida = c.createGain();
+      saida.gain.value = p.vol * (0.3 + 0.7 * forca);
+      saida.connect(c.destination);
+      const src = c.createBufferSource();
+      src.buffer = ruido;
+      const filtro = c.createBiquadFilter();
+      filtro.type = 'bandpass'; filtro.frequency.value = p.ruido * ajuste; filtro.Q.value = p.q;
+      const env = c.createGain();
+      env.gain.setValueAtTime(1, t0); env.gain.exponentialRampToValueAtTime(0.001, t0 + 0.03);
+      src.connect(filtro).connect(env).connect(saida);
+      src.start(t0, Math.random() * 0.2); src.stop(t0 + 0.05);
+      p.parciais.forEach((m, k) => {
+        const o = c.createOscillator();
+        o.frequency.value = p.tom * m * ajuste;
+        const g = c.createGain();
+        const dur = p.cauda * (0.6 + forca) / (k + 1);
+        g.gain.setValueAtTime(0.6 / (k + 1), t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g).connect(saida);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      });
+    }
+    return {
+      ativo, preparar, batida,
+      // dados 2D (d3, d100) não têm física: soam batidas espalhadas pela duração da rolagem
+      chuva(qtd) {
+        for (let i = 0; i < qtd * 3; i++) setTimeout(() => batida(0.5, 0.9 + Math.random() * 0.2), Math.random() * 1200);
+      },
+      // toca os impactos da simulação que já aconteceram neste quadro
+      eventos(a, fi) {
+        while (a.evIdx < a.eventos.length && a.eventos[a.evIdx].f <= fi) {
+          const e = a.eventos[a.evIdx++];
+          batida(e.v, 0.9 + Math.random() * 0.2);
+        }
+      },
+      CHAVE_SOM,
+    };
+  })();
 
   // ---------- Conta (Supabase) ----------
   let sb = null, sessaoAtual = null, usuario = null, perfis = [], perfilAtual = null, modo = 'entrar';
@@ -977,6 +1063,12 @@
   });
 
   $('#t-restaurar').addEventListener('click', () => { aplicarTema(TEMA_PADRAO); preencherForm(TEMA); });
+
+  $('#t-som').checked = Som.ativo();
+  $('#t-som').addEventListener('change', (e) => {
+    localStorage.setItem(Som.CHAVE_SOM, e.target.checked ? '1' : '0');
+    if (e.target.checked) Som.batida(0.8);
+  });
 
   iniciarContas().catch(() => msgConta('Não consegui carregar as contas. O app segue sem login.'));
 })();
