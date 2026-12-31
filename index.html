@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rolador de Dados RPG</title>
+<style>
+  :root { --accent:#ffd166; --txt:#eef0f6; --muted:#9aa0b8; --panel:#1f2231; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--txt);
+    background: radial-gradient(circle at top, #262b44, #14161f 70%);
+    display: flex; justify-content: center;
+  }
+  main { width: min(960px, 100%); display: grid; gap: 16px; align-content: start; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  #notation { font-size: 1.5rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .panel { background: var(--panel); border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px #0006; }
+  #stage { width: 100%; height: 340px; display: block; border-radius: 12px; background: #1a1d2b; }
+  #result { margin-top: 10px; min-height: 1.6em; font-size: 1.05rem; color: var(--muted); }
+  #result b { color: var(--accent); }
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit; color: var(--txt); background: #2e3350; border: 0; border-radius: 10px;
+    padding: 10px 14px; cursor: pointer; transition: transform .1s, background .2s; min-width: 64px; font-weight: 700;
+  }
+  button:hover { background: #3a4168; }
+  button:active { transform: scale(.95); }
+  button.primary { background: var(--accent); color: #1d1f2b; }
+  button.primary:hover { background: #ffdc85; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
+  input {
+    width: 100px; font: inherit; padding: 8px; border-radius: 8px;
+    border: 1px solid #3a4168; background: #14161f; color: var(--txt);
+  }
+  .err { color: #ff8a8a; font-size: .85rem; min-height: 1.2em; width: 100%; }
+  ul#history { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; display: grid; gap: 6px; color: var(--muted); font-size: .92rem; }
+  ul#history li b { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="row">
+    <h1>🎲 Rolador de Dados RPG</h1>
+    <div id="notation">1d20</div>
+  </div>
+
+  <section class="panel">
+    <canvas id="stage" aria-label="Animação dos dados"></canvas>
+    <div id="result" aria-live="polite">Escolha um dado e clique para rolar.</div>
+  </section>
+
+  <section class="panel quick" aria-label="Dados comuns">
+    <button data-sides="2" title="Moeda">d2 · moeda</button>
+    <button data-sides="3">d3</button>
+    <button data-sides="4">d4</button>
+    <button data-sides="6">d6</button>
+    <button data-sides="8">d8</button>
+    <button data-sides="10">d10</button>
+    <button data-sides="12">d12</button>
+    <button data-sides="20">d20</button>
+    <button data-sides="100" title="Dado de porcentagem">d100 · d%</button>
+  </section>
+
+  <section class="panel controls">
+    <label>Lados (2–100)
+      <input id="sides" type="number" min="2" max="100" value="20">
+    </label>
+    <label>Quantidade (1–20)
+      <input id="qty" type="number" min="1" max="20" value="1">
+    </label>
+    <label>Modificador
+      <input id="mod" type="number" min="-999" max="999" value="0">
+    </label>
+    <button class="primary" id="roll">Rolar</button>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section class="panel">
+    <strong>Histórico</strong>
+    <ul id="history"></ul>
+  </section>
+</main>
+
+<script>
+(() => {
+  const DUR = 1500;                       // duração da animação (ms)
+  const SHAPES = {                        // [vértices, rotação inicial]
+    3: [3, -Math.PI / 2], 4: [3, -Math.PI / 2], 6: [4, Math.PI / 4],
+    8: [4, 0], 10: [5, Math.PI / 2], 12: [5, -Math.PI / 2], 20: [6, 0],
+  };
+
+  const $ = (s) => document.querySelector(s);
+  const canvas = $('#stage');
+  const ctx = canvas.getContext('2d');
+  let anim = null;
+
+  // Aleatoriedade justa (sem viés), igual ao núcleo do bot
+  function randomInt(max) {
+    const limit = 2 ** 32 - (2 ** 32 % max);
+    const b = new Uint32Array(1);
+    do { crypto.getRandomValues(b); } while (b[0] >= limit);
+    return (b[0] % max) + 1;
+  }
+
+  const faceLabel = (sides, v) => (sides === 2 ? (v === 1 ? 'CARA' : 'COROA') : String(v));
+  const notation = (q, s, m) => `${q}d${s}${m > 0 ? '+' + m : m < 0 ? m : ''}`;
+
+  function fit() {
+    const dpr = window.devicePixelRatio || 1;
+    const r = canvas.getBoundingClientRect();
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawDie(sides, cx, cy, r, angle, value, glow) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = glow ? '#fff3c4' : '#f5f1e6';
+    ctx.strokeStyle = glow ? '#ffd166' : '#2b2d42';
+    ctx.lineWidth = glow ? 5 : 3;
+    if (glow) { ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 30 * glow; }
+
+    ctx.beginPath();
+    if (sides === 2) {                    // moeda: gira no eixo vertical
+      ctx.scale(Math.max(0.08, Math.abs(Math.cos(angle * 2))), 1);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+    } else if (SHAPES[sides]) {           // polígonos
+      const [n, off] = SHAPES[sides];
+      ctx.rotate(angle);
+      for (let k = 0; k < n; k++) {
+        const a = off + (k * 2 * Math.PI) / n;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+    } else {                              // d100 e demais: círculo
+      ctx.rotate(angle);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // número (sempre na horizontal)
+    const text = faceLabel(sides, value);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = '#1d1f2b';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${r * (text.length > 2 ? 0.36 : 0.6)}px system-ui, sans-serif`;
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+
+  function render(now) {
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    ctx.clearRect(0, 0, W, H);
+
+    if (!anim) {
+      ctx.fillStyle = '#8a90ab';
+      ctx.font = '18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Clique em um dado para rolar', W / 2, H / 2);
+    } else {
+      const t = Math.min(1, (now - anim.t0) / DUR);
+      const e = 1 - Math.pow(1 - t, 3);   // ease-out
+      const n = anim.values.length;
+      const spacing = W / (n + 1);
+      const r = Math.min(spacing * 0.42, H * 0.26, 110);
+
+      for (let i = 0; i < n; i++) {
+        const x = spacing * (i + 1);
+        const bounce = Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * H * 0.12;
+        const y = H * 0.6 - bounce;
+        const angle = (1 - e) * 14 + i * 0.4;
+
+        if (t < 0.85) {                   // face mudando enquanto o dado gira
+          if (now - anim.swapAt[i] > 70) {
+            anim.shown[i] = randomInt(anim.sides);
+            anim.swapAt[i] = now;
+          }
+        } else {
+          anim.shown[i] = anim.values[i];
+        }
+        const glow = t >= 0.85 ? Math.min(1, (t - 0.85) / 0.15) : 0;
+        drawDie(anim.sides, x, y, r, angle, anim.shown[i], glow);
+      }
+
+      if (t >= 1) {
+        if (!anim.logged) { logRoll(anim); anim.logged = true; }
+        ctx.fillStyle = '#ffd166';
+        ctx.font = 'bold 40px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`Total: ${anim.total}`, W / 2, 12);
+      }
+    }
+    requestAnimationFrame(render);
+  }
+
+  function readInputs() {
+    const sides = Number($('#sides').value);
+    const qty = Number($('#qty').value);
+    const mod = Number($('#mod').value || 0);
+    if (!Number.isInteger(sides) || sides < 2 || sides > 100) return { error: 'Lados devem ser entre 2 e 100.' };
+    if (!Number.isInteger(qty) || qty < 1 || qty > 20) return { error: 'Quantidade deve ser entre 1 e 20.' };
+    if (!Number.isInteger(mod) || Math.abs(mod) > 999) return { error: 'Modificador deve ser inteiro entre -999 e 999.' };
+    return { sides, qty, mod };
+  }
+
+  function updateNotation() {
+    const s = Number($('#sides').value), q = Number($('#qty').value), m = Number($('#mod').value || 0);
+    $('#notation').textContent = Number.isFinite(s) && Number.isFinite(q) && Number.isFinite(m)
+      ? notation(q, s, m) : '—';
+  }
+
+  function roll() {
+    const cfg = readInputs();
+    if (cfg.error) { $('#err').textContent = cfg.error; return; }
+    $('#err').textContent = '';
+
+    const values = Array.from({ length: cfg.qty }, () => randomInt(cfg.sides));
+    const sum = values.reduce((a, b) => a + b, 0);
+    anim = {
+      ...cfg, values, sum, total: sum + cfg.mod,
+      t0: performance.now(), shown: values.map(() => 1), swapAt: values.map(() => 0), logged: false,
+    };
+  }
+
+  function logRoll(a) {
+    const faces = a.values.map((v) => faceLabel(a.sides, v)).join(', ');
+    const mod = a.mod ? ` ${a.mod > 0 ? '+' : '−'} ${Math.abs(a.mod)}` : '';
+    const text = `${notation(a.qty, a.sides, a.mod)} → [${faces}]${mod}`;
+
+    const result = $('#result');
+    result.textContent = '';
+    result.append(text + ' = ');
+    const b = document.createElement('b');
+    b.textContent = a.total;
+    result.append(b);
+
+    const li = document.createElement('li');
+    const bt = document.createElement('b');
+    bt.textContent = a.total;
+    li.append(bt, ' · ' + text);
+    const list = $('#history');
+    list.prepend(li);
+    while (list.children.length > 15) list.lastChild.remove();
+  }
+
+  // Eventos
+  document.querySelectorAll('[data-sides]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $('#sides').value = btn.dataset.sides;
+      updateNotation();
+      roll();
+    });
+  });
+  $('#roll').addEventListener('click', roll);
+  ['#sides', '#qty', '#mod'].forEach((sel) => {
+    $(sel).addEventListener('input', updateNotation);
+    $(sel).addEventListener('keydown', (e) => { if (e.key === 'Enter') roll(); });
+  });
+  window.addEventListener('resize', fit);
+
+  fit();
+  updateNotation();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

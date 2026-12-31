@@ -1,0 +1,17 @@
+{
+  "name": "rpg-dados",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rolador de dados de RPG (d2 a d100) com app web e bot do Discord",
+  "type": "module",
+  "scripts": {
+    "bot": "node bot/bot.js",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.0"
+  },
+  "engines": {
+    "node": ">=19"
+  }
+}
