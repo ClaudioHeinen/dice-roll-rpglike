@@ -5,50 +5,86 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rolador de Dados RPG</title>
 <style>
-  :root { --accent:#ffd166; --txt:#eef0f6; --muted:#9aa0b8; --panel:#1f2231; }
+  :root {
+    --accent: #ffd166; --accent-hi: #ffdc85; --txt: #eef0f6; --muted: #a3a9c2;
+    --panel: #1f2231; --line: #2c3150; --field: #14161f; --field-line: #3a4168;
+    --raise: #2e3350; --raise-hi: #3a4168;
+  }
   * { box-sizing: border-box; }
+  ::selection { background: var(--accent); color: #1d1f2b; }
   body {
-    margin: 0; min-height: 100vh; padding: 16px;
+    margin: 0; min-height: 100vh; padding: 24px 16px;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--txt);
-    background: radial-gradient(circle at top, #262b44, #14161f 70%);
-    display: flex; justify-content: center;
+    background: radial-gradient(ellipse at top, #262b44 0%, #14161f 65%);
+    display: flex; justify-content: center; -webkit-font-smoothing: antialiased;
   }
   main { width: min(960px, 100%); display: grid; gap: 16px; align-content: start; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  h1 { margin: 0; font-size: 1.4rem; }
-  #notation { font-size: 1.5rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
-  .panel { background: var(--panel); border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px #0006; }
-  #stage { width: 100%; height: 340px; display: block; border-radius: 12px; background: #1a1d2b; }
-  #result { margin-top: 10px; min-height: 1.6em; font-size: 1.05rem; color: var(--muted); }
+  h1 {
+    margin: 0; font-size: 1.5rem; font-weight: 750; letter-spacing: -0.02em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  h1 svg { width: 28px; height: 28px; color: var(--accent); flex: none; }
+  #notation {
+    font-size: 1.5rem; font-weight: 800; color: var(--accent);
+    font-variant-numeric: tabular-nums; padding: 4px 14px; border-radius: 10px;
+    background: #1a1d2b; border: 1px solid var(--line);
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px; box-shadow: 0 16px 40px -12px #0008;
+  }
+  #stage {
+    width: 100%; height: 340px; display: block; border-radius: 12px;
+    background: radial-gradient(ellipse at 50% 60%, #262b44 0%, #161926 75%);
+    border: 1px solid #222740;
+  }
+  #result { margin-top: 12px; min-height: 1.6em; font-size: 1.05rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   #result b { color: var(--accent); }
   .quick { display: flex; flex-wrap: wrap; gap: 8px; }
   button {
-    font: inherit; color: var(--txt); background: #2e3350; border: 0; border-radius: 10px;
-    padding: 10px 14px; cursor: pointer; transition: transform .1s, background .2s; min-width: 64px; font-weight: 700;
+    font: inherit; color: var(--txt); background: var(--raise); border: 1px solid transparent;
+    border-radius: 10px; padding: 10px 14px; cursor: pointer; min-width: 64px; font-weight: 650;
+    transition: transform .12s ease-out, background-color .2s, border-color .2s;
   }
-  button:hover { background: #3a4168; }
-  button:active { transform: scale(.95); }
-  button.primary { background: var(--accent); color: #1d1f2b; }
-  button.primary:hover { background: #ffdc85; }
-  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-  label { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
-  select {
-    font: inherit; padding: 8px; border-radius: 8px; min-width: 150px;
-    border: 1px solid #3a4168; background: #14161f; color: var(--txt);
+  button:hover { background: var(--raise-hi); border-color: #4a5383; }
+  button:active { transform: scale(.96); }
+  button.primary { background: var(--accent); color: #1d1f2b; border-color: transparent; }
+  button.primary:hover { background: var(--accent-hi); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+  label { display: grid; gap: 6px; font-size: .78rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+  select, input {
+    font: inherit; color: var(--txt); background: var(--field); border: 1px solid var(--field-line);
+    border-radius: 8px; padding: 9px 10px; transition: border-color .2s;
   }
-  input {
-    width: 100px; font: inherit; padding: 8px; border-radius: 8px;
-    border: 1px solid #3a4168; background: #14161f; color: var(--txt);
-  }
+  select { min-width: 160px; }
+  input { width: 104px; font-variant-numeric: tabular-nums; }
+  select:focus, input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px #ffd16633; }
   .err { color: #ff8a8a; font-size: .85rem; min-height: 1.2em; width: 100%; }
-  ul#history { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; display: grid; gap: 6px; color: var(--muted); font-size: .92rem; }
+  .section-title { margin: 0; font-size: .95rem; font-weight: 700; }
+  ul#history {
+    list-style: none; margin: 10px 0 0; padding: 0; max-height: 220px; overflow: auto;
+    display: grid; gap: 6px; color: var(--muted); font-size: .92rem; font-variant-numeric: tabular-nums;
+  }
+  ul#history li { padding: 6px 10px; border-radius: 8px; background: #1a1d2b; }
   ul#history li b { color: var(--accent); }
+  @media (max-width: 600px) {
+    #stage { height: 260px; }
+    h1 { font-size: 1.25rem; }
+    select, input { width: 100%; }
+    label { flex: 1 1 140px; }
+    button.primary { width: 100%; }
+  }
 </style>
 </head>
 <body>
 <main>
   <div class="row">
-    <h1>🎲 Rolador de Dados RPG</h1>
+    <h1>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 21 7.2v9.6L12 21.5 3 16.8V7.2z"/><path d="M3 7.2l9 4.8 9-4.8M12 12v9.5"/></svg>
+      Rolador de Dados RPG
+    </h1>
     <div id="notation">1d20</div>
   </div>
 
@@ -94,7 +130,7 @@
   </section>
 
   <section class="panel">
-    <strong>Histórico</strong>
+    <h2 class="section-title">Histórico</h2>
     <ul id="history"></ul>
   </section>
 </main>
