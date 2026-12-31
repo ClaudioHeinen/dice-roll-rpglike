@@ -429,10 +429,16 @@
   // Devolve, para cada quadro (60 por segundo), a posição [x, altura, z] de cada dado.
   function simulateDice(n, hx, hz) {
     const R = 1.1, G = 30, dt = 1 / 60;          // raio aproximado do dado e gravidade
-    const dice = Array.from({ length: n }, () => ({
-      x: (Math.random() * 2 - 1) * hx * 0.8, z: hz * 0.9,   // lançados da frente da mesa
-      y: 6 + Math.random() * 4, vx: (Math.random() * 2 - 1) * 8, vy: 0, vz: -(6 + Math.random() * 6),
-    }));
+    // cada dado é "jogado" de um ponto diferente da frente da mesa, com direção e força próprias
+    const dice = Array.from({ length: n }, () => {
+      const ang = (Math.random() - 0.5) * Math.PI * 0.9;   // desvio em torno da direção para o fundo
+      const speed = 5 + Math.random() * 8;
+      return {
+        x: (Math.random() * 2 - 1) * hx * 0.9, z: hz * (0.6 + Math.random() * 0.5),
+        y: 3 + Math.random() * 7, vx: Math.sin(ang) * speed, vy: (Math.random() - 0.3) * 4,
+        vz: -Math.cos(ang) * speed,
+      };
+    });
     const frames = [];
     let still = 0;
     for (let step = 0; step < 900 && still < 40; step++) {
