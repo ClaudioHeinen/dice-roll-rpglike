@@ -95,10 +95,11 @@
   .confirmar b { color: var(--accent); word-break: break-all; }
   .confirmar-ico { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; background: var(--accent); color: #1d1f2b; }
   .confirmar button { width: 100%; }
-  .aviso { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 100; width: min(460px, calc(100vw - 32px)); display: flex; gap: 12px; align-items: center; padding: 14px 18px; border-radius: 14px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-weight: 600; animation: avisoEntra .35s ease-out; }
+  .aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 100; cursor: pointer; width: min(460px, calc(100vw - 32px)); display: flex; gap: 12px; align-items: center; padding: 14px 18px; border-radius: 14px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-weight: 600; animation: avisoEntra .35s ease-out; }
   .aviso .ico { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #1d1f2b; font-weight: 900; }
   .aviso small { display: block; font-weight: 500; color: var(--muted); margin-top: 2px; }
-  @keyframes avisoEntra { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  @keyframes avisoEntra { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  .aviso[hidden] { display: none !important; }
   #result { margin-top: 12px; min-height: 1.6em; font-size: 1.05rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   #result b { color: var(--accent); }
   .quick { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1045,8 +1046,10 @@
     el.append(ico, txt);
     el.hidden = false;
     clearTimeout(avisoTimer);
-    avisoTimer = setTimeout(() => { el.hidden = true; }, 6000);
+    avisoTimer = setTimeout(fecharAviso, 6000);
   }
+  function fecharAviso() { clearTimeout(avisoTimer); $('#aviso').hidden = true; }
+  $('#aviso').addEventListener('click', fecharAviso);
 
   function mostrarConfirmacao(email) {
     $('#confirmar-email').textContent = email;
