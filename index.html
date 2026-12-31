@@ -34,11 +34,13 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
     padding: 16px; box-shadow: 0 16px 40px -12px #0008;
   }
-  #stage {
-    width: 100%; height: 340px; display: block; border-radius: 12px;
+  .stage {
+    position: relative; height: 340px; overflow: hidden; border-radius: 12px;
     background: radial-gradient(ellipse at 50% 60%, #262b44 0%, #161926 75%);
     border: 1px solid #222740;
   }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #stage { pointer-events: none; }
   #result { margin-top: 12px; min-height: 1.6em; font-size: 1.05rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   #result b { color: var(--accent); }
   .quick { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -70,7 +72,7 @@
   ul#history li { padding: 6px 10px; border-radius: 8px; background: #1a1d2b; }
   ul#history li b { color: var(--accent); }
   @media (max-width: 600px) {
-    #stage { height: 260px; }
+    .stage { height: 260px; }
     h1 { font-size: 1.25rem; }
     select, input { width: 100%; }
     label { flex: 1 1 140px; }
@@ -89,7 +91,10 @@
   </div>
 
   <section class="panel">
-    <canvas id="stage" aria-label="Animação dos dados"></canvas>
+    <div class="stage">
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <canvas id="stage" aria-label="Animação dos dados"></canvas>
+    </div>
     <div id="result" aria-live="polite">Escolha um dado e clique para rolar.</div>
   </section>
 
@@ -138,15 +143,25 @@
 <script>
 (() => {
   const DUR = 1500;                       // duração da animação (ms)
-  const SHAPES = {                        // [vértices, rotação inicial]
+  const SHAPES = {                        // [vértices, rotação inicial] — dados 2D
     3: [3, -Math.PI / 2], 4: [3, -Math.PI / 2], 6: [4, Math.PI / 4],
     8: [4, 0], 10: [5, Math.PI / 2], 12: [5, -Math.PI / 2], 20: [6, 0],
   };
+  const SOLIDS_3D = [2, 4, 6, 8, 10, 12, 20];  // d3 e d100 continuam em 2D
+  // Three.js: tenta o CDN e, se falhar, a cópia que vem no repositório
+  const THREE_SOURCES = [
+    'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
+    './vendor/three.module.min.js',
+  ];
 
   const $ = (s) => document.querySelector(s);
-  const canvas = $('#stage');
+  const canvas = $('#stage');             // 2D: dados simples e total
   const ctx = canvas.getContext('2d');
+  const glEl = $('#gl');                  // 3D: dados poliédricos
   let anim = null;
+  let T = null, renderer = null, scene = null, camera = null, dieGroup = null;
+  const solidCache = {}, matCache = {}, planeCache = {};
+  const tmp = { v: null };
 
   // Cor do dado por tipo (mesmas cores do bot do Discord)
   const COLORS = {
@@ -168,6 +183,7 @@
 
   const faceLabel = (sides, v) => (sides === 2 ? (v === 1 ? 'CARA' : 'COROA') : String(v));
   const notation = (q, s, m) => `${q}d${s}${m > 0 ? '+' + m : m < 0 ? m : ''}`;
+  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
 
   function fit() {
     const dpr = window.devicePixelRatio || 1;
@@ -177,6 +193,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // ---------- 2D (dados simples) ----------
   function drawDie(sides, cx, cy, r, angle, value, glow, color) {
     ctx.save();
     ctx.translate(cx, cy);
@@ -198,7 +215,7 @@
         k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
       }
       ctx.closePath();
-    } else {                              // d100 e demais: círculo
+    } else {                              // d3, d100 e demais: círculo
       ctx.rotate(angle);
       ctx.arc(0, 0, r, 0, Math.PI * 2);
     }
@@ -218,11 +235,268 @@
     ctx.restore();
   }
 
+  function draw2D(now, a, t, W, H) {
+    const e = easeOut(t);
+    const n = a.values.length;
+    const spacing = W / (n + 1);
+    const r = Math.min(spacing * 0.42, H * 0.26, 110);
+
+    for (let i = 0; i < n; i++) {
+      const x = spacing * (i + 1);
+      const bounce = Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * H * 0.12;
+      const y = H * 0.6 - bounce;
+      const angle = (1 - e) * 14 + i * 0.4;
+
+      if (t < 0.85) {                     // face mudando enquanto o dado gira
+        if (now - a.swapAt[i] > 70) {
+          a.shown[i] = randomInt(a.sides);
+          a.swapAt[i] = now;
+        }
+      } else {
+        a.shown[i] = a.values[i];
+      }
+      const glow = t >= 0.85 ? Math.min(1, (t - 0.85) / 0.15) : 0;
+      drawDie(a.sides, x, y, r, angle, a.shown[i], glow, a.color);
+    }
+  }
+
+  function drawTotal(W, total) {
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 40px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`Total: ${total}`, W / 2, 12);
+  }
+
+  // ---------- 3D (poliedros com Three.js) ----------
+  // Faces agrupadas pela normal: cada face recebe o número (1..N) e o centro onde o rótulo fica
+  function groupFaces(geo) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const p = g.attributes.position;
+    const groups = new Map();
+    for (let i = 0; i < p.count; i += 3) {
+      const a = new T.Vector3().fromBufferAttribute(p, i);
+      const b = new T.Vector3().fromBufferAttribute(p, i + 1);
+      const c = new T.Vector3().fromBufferAttribute(p, i + 2);
+      const n = new T.Vector3().subVectors(b, a).cross(new T.Vector3().subVectors(c, a)).normalize();
+      const key = n.toArray().map((x) => x.toFixed(2)).join();
+      if (!groups.has(key)) groups.set(key, { n, pts: new Map() });
+      for (const v of [a, b, c]) groups.get(key).pts.set(v.toArray().map((x) => x.toFixed(3)).join(), v);
+    }
+    return [...groups.values()].map(({ n, pts }) => {
+      const list = [...pts.values()];
+      const center = list.reduce((s, v) => s.add(v), new T.Vector3()).divideScalar(list.length);
+      const normal = n.dot(center) < 0 ? n.negate() : n;
+      const size = Math.max(...list.map((v) => v.distanceTo(center))) * 1.2;
+      return { normal, center, size };
+    });
+  }
+
+  // Normal de um polígono (método de Newell) em ordem anti-horária
+  function newell(pts) {
+    const n = new T.Vector3();
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      n.x += (a.y - b.y) * (a.z + b.z);
+      n.y += (a.z - b.z) * (a.x + b.x);
+      n.z += (a.x - b.x) * (a.y + b.y);
+    }
+    return n.normalize();
+  }
+
+  // d10 é um trapezoedro pentagonal: 10 faces em forma de pipa (kite), que não são sólidos regulares
+  function kiteSolid() {
+    const H = 1.25, h = 0.12;
+    const A = new T.Vector3(0, H, 0), B = new T.Vector3(0, -H, 0);
+    const U = [], L = [];
+    for (let k = 0; k < 5; k++) {
+      const a = (2 * Math.PI * k) / 5, b = a + Math.PI / 5;
+      U.push(new T.Vector3(Math.cos(a), h, Math.sin(a)));
+      L.push(new T.Vector3(Math.cos(b), -h, Math.sin(b)));
+    }
+    const quads = [];
+    for (let k = 0; k < 5; k++) {
+      quads.push([A, U[k], L[k], U[(k + 1) % 5]]);
+      quads.push([B, L[k], U[(k + 1) % 5], L[(k + 1) % 5]]);
+    }
+    const faces = [], tris = [], verts = [];
+    for (let q of quads) {
+      const c = q.reduce((s, v) => s.add(v), new T.Vector3()).divideScalar(4);
+      let n = newell(q);
+      if (n.dot(c) < 0) { q = [q[3], q[2], q[1], q[0]]; n = n.negate(); }
+      faces.push({ normal: n, center: c, size: Math.max(...q.map((v) => v.distanceTo(c))) * 1.2 });
+      tris.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+      verts.push(...q);
+    }
+    const geometry = new T.BufferGeometry().setFromPoints(tris);
+    return { geometry, faces, verts };
+  }
+
+  function solidOf(sides) {
+    if (solidCache[sides]) return solidCache[sides];
+    let geometry, faces;
+    if (sides === 2) {                    // moeda: disco com as duas faces
+      geometry = new T.CylinderGeometry(1, 1, 0.12, 48);
+      faces = [
+        { normal: new T.Vector3(0, 1, 0), center: new T.Vector3(0, 0.06, 0), size: 1.6 },
+        { normal: new T.Vector3(0, -1, 0), center: new T.Vector3(0, -0.06, 0), size: 1.6 },
+      ];
+    } else if (sides === 10) {
+      const k = kiteSolid();
+      solidCache[sides] = { geometry: k.geometry, faces: k.faces, verts: k.verts };
+      return solidCache[sides];
+    } else {
+      geometry = {
+        4: () => new T.TetrahedronGeometry(1),
+        6: () => new T.BoxGeometry(1.4, 1.4, 1.4),
+        8: () => new T.OctahedronGeometry(1),
+        12: () => new T.DodecahedronGeometry(1),
+        20: () => new T.IcosahedronGeometry(1),
+      }[sides]();
+      faces = groupFaces(geometry);
+    }
+    const p = geometry.attributes.position;
+    const verts = [];
+    for (let i = 0; i < p.count; i++) verts.push(new T.Vector3().fromBufferAttribute(p, i));
+    solidCache[sides] = { geometry, faces, verts };
+    return solidCache[sides];
+  }
+
+  function solidMat(colorKey) {
+    const key = 'solid|' + colorKey;
+    if (!matCache[key]) {
+      matCache[key] = new T.MeshStandardMaterial({
+        color: COLORS[colorKey].fill, roughness: 0.38, metalness: 0.04, flatShading: true,
+      });
+    }
+    return matCache[key];
+  }
+
+  function labelMat(sides, value, colorKey) {
+    const key = `label|${sides}|${value}|${colorKey}`;
+    if (!matCache[key]) {
+      const text = faceLabel(sides, value);
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = COLORS[colorKey].text;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `bold ${text.length <= 2 ? 120 : text.length <= 4 ? 64 : 52}px system-ui, sans-serif`;
+      g.fillText(text, 128, 134);
+      matCache[key] = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false });
+    }
+    return matCache[key];
+  }
+
+  function planeFor(sides, idx, size) {
+    const key = `${sides}|${idx}`;
+    if (!planeCache[key]) planeCache[key] = new T.PlaneGeometry(size, size);
+    return planeCache[key];
+  }
+
+  function buildDice3D(a) {
+    const solid = solidOf(a.sides);
+    const body = solidMat(a.colorKey);
+    while (dieGroup.children.length) dieGroup.remove(dieGroup.children[0]);
+    const n = a.values.length, spacing = 2.4;
+    a.solid = solid;
+    a.halfW = ((n - 1) * spacing) / 2 + 1.4;
+    a.dice3 = a.values.map((v, i) => {
+      const root = new T.Group();
+      const mesh = new T.Mesh(solid.geometry, body);
+      mesh.castShadow = true;
+      root.add(mesh);
+      solid.faces.forEach((f, idx) => {
+        const label = new T.Mesh(planeFor(a.sides, idx, f.size), labelMat(a.sides, idx + 1, a.colorKey));
+        label.position.copy(f.center).addScaledVector(f.normal, 0.004);
+        label.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), f.normal);
+        root.add(label);
+      });
+      dieGroup.add(root);
+      // pose final: a face sorteada para cima, com giro aleatório em volta do eixo vertical
+      const qN = new T.Quaternion().setFromUnitVectors(solid.faces[v - 1].normal, new T.Vector3(0, 1, 0));
+      const qYaw = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.random() * Math.PI * 2);
+      return { root, x: (i - (n - 1) / 2) * spacing, targetQ: qYaw.multiply(qN) };
+    });
+  }
+
+  // giro que desacelera: 0 no fim
+  const spinAt = (t) => (1 - easeOut(t)) * 18;
+  function tumble(s, i) {
+    return new T.Quaternion().setFromEuler(new T.Euler(s * 1.1 + i * 0.5, s * 0.8, s * 0.6 + i * 0.7));
+  }
+
+  function render3D(now, a) {
+    const cw = glEl.clientWidth, ch = glEl.clientHeight;
+    const pr = Math.min(window.devicePixelRatio || 1, 2);
+    if (glEl.width !== Math.round(cw * pr) || glEl.height !== Math.round(ch * pr)) {
+      renderer.setPixelRatio(pr);
+      renderer.setSize(cw, ch, false);
+    }
+    camera.aspect = cw / ch;
+    camera.updateProjectionMatrix();
+    // afasta a câmera o bastante para caber todos os dados
+    const D = Math.max(7.5, a.halfW / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect));
+    camera.position.set(0, D * 0.72, D * 0.69);
+    camera.lookAt(0, 0.5, 0);
+
+    const t = Math.min(1, (now - a.t0) / DUR);
+    if (!tmp.v) tmp.v = new T.Vector3();
+    a.dice3.forEach((d, i) => {
+      const q = t < 0.8
+        ? tumble(spinAt(t), i)
+        : tumble(spinAt(0.8), i).slerp(d.targetQ, easeOut((t - 0.8) / 0.2));
+      d.root.quaternion.copy(q);
+      let minY = Infinity;                // assenta o dado na mesa
+      for (const v of a.solid.verts) minY = Math.min(minY, tmp.v.copy(v).applyQuaternion(q).y);
+      const bounce = t < 1 ? Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * 1.4 : 0;
+      d.root.position.set(d.x, -minY + bounce, 0);
+    });
+    renderer.render(scene, camera);
+  }
+
+  function init3D() {
+    renderer = new T.WebGLRenderer({ canvas: glEl, antialias: true, alpha: true });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    scene = new T.Scene();
+    camera = new T.PerspectiveCamera(35, 1, 0.1, 100);
+    dieGroup = new T.Group();
+    scene.add(dieGroup);
+    scene.add(new T.AmbientLight(0xffffff, 0.6));
+    const sun = new T.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(4, 10, 6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
+    sun.shadow.camera.updateProjectionMatrix();
+    scene.add(sun);
+    const floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.ShadowMaterial({ opacity: 0.25 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+  }
+
+  (async () => {                          // carrega o Three.js sem travar o app
+    for (const src of THREE_SOURCES) {
+      try {
+        T = await import(src);
+      } catch (_) {
+        continue;                         // tenta a próxima fonte
+      }
+      try { init3D(); } catch (_) { T = null; }   // sem WebGL: fica só o 2D
+      return;
+    }
+  })();
+
+  // ---------- Loop, rolagem e histórico ----------
   function render(now) {
     const W = canvas.clientWidth, H = canvas.clientHeight;
     ctx.clearRect(0, 0, W, H);
 
     if (!anim) {
+      glEl.style.display = 'none';
       ctx.fillStyle = '#8a90ab';
       ctx.font = '18px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -230,36 +504,16 @@
       ctx.fillText('Clique em um dado para rolar', W / 2, H / 2);
     } else {
       const t = Math.min(1, (now - anim.t0) / DUR);
-      const e = 1 - Math.pow(1 - t, 3);   // ease-out
-      const n = anim.values.length;
-      const spacing = W / (n + 1);
-      const r = Math.min(spacing * 0.42, H * 0.26, 110);
-
-      for (let i = 0; i < n; i++) {
-        const x = spacing * (i + 1);
-        const bounce = Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * H * 0.12;
-        const y = H * 0.6 - bounce;
-        const angle = (1 - e) * 14 + i * 0.4;
-
-        if (t < 0.85) {                   // face mudando enquanto o dado gira
-          if (now - anim.swapAt[i] > 70) {
-            anim.shown[i] = randomInt(anim.sides);
-            anim.swapAt[i] = now;
-          }
-        } else {
-          anim.shown[i] = anim.values[i];
-        }
-        const glow = t >= 0.85 ? Math.min(1, (t - 0.85) / 0.15) : 0;
-        drawDie(anim.sides, x, y, r, angle, anim.shown[i], glow, anim.color);
+      if (anim.use3d) {
+        glEl.style.display = 'block';
+        render3D(now, anim);
+      } else {
+        glEl.style.display = 'none';
+        draw2D(now, anim, t, W, H);
       }
-
       if (t >= 1) {
         if (!anim.logged) { logRoll(anim); anim.logged = true; }
-        ctx.fillStyle = '#ffd166';
-        ctx.font = 'bold 40px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(`Total: ${anim.total}`, W / 2, 12);
+        drawTotal(W, anim.total);
       }
     }
     requestAnimationFrame(render);
@@ -288,10 +542,13 @@
 
     const values = Array.from({ length: cfg.qty }, () => randomInt(cfg.sides));
     const sum = values.reduce((a, b) => a + b, 0);
+    const colorKey = $('#tipo').value;
     anim = {
-      ...cfg, values, sum, total: sum + cfg.mod, color: COLORS[$('#tipo').value],
+      ...cfg, values, sum, total: sum + cfg.mod, colorKey, color: COLORS[colorKey],
+      use3d: Boolean(T && renderer && SOLIDS_3D.includes(cfg.sides)),
       t0: performance.now(), shown: values.map(() => 1), swapAt: values.map(() => 0), logged: false,
     };
+    if (anim.use3d) buildDice3D(anim);
   }
 
   function logRoll(a) {
