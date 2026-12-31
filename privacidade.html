@@ -34,12 +34,12 @@
 
   <h2>3. Onde os dados são processados</h2>
   <p>O bot roda em uma função de nuvem do Supabase, que recebe as requisições do Discord, verifica a assinatura de cada uma e envia a resposta. Por isso, os dados do item 2 passam pelos servidores do Supabase (região de São Paulo, Brasil) e, para envio da resposta, pelos servidores do Discord.</p>
-  <p>Para a infraestrutura, o Supabase registra metadados técnicos das requisições (como data e hora, endereço de rede e código de resposta) pelo período de retenção de logs do próprio serviço. Esses registros não são usados pelo projeto para perfil nem publicidade.</p>
+  <p>Para a infraestrutura, o Supabase registra metadados técnicos das requisições (como data e hora, endereço de rede e código de resposta) por até 1 dia. Esses registros não são usados pelo projeto para perfil nem publicidade.</p>
 
   <h2>4. Retenção (por quanto tempo)</h2>
   <ul>
     <li>O bot não grava em banco de dados nem em arquivos o conteúdo das rolagens nem os identificadores de usuários.</li>
-    <li>Os registros técnicos de infraestrutura descritos no item 3 seguem o prazo de retenção de logs do Supabase.</li>
+    <li>Os registros técnicos de infraestrutura descritos no item 3 ficam guardados por até 1 dia, enquanto o projeto estiver no plano gratuito do Supabase.</li>
     <li>Os dados do Discord seguem as regras de retenção do próprio Discord.</li>
   </ul>
 
