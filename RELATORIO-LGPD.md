@@ -34,9 +34,9 @@ Legenda de prioridade: P0 urgente, P1 alta, P2 média, P3 boa prática. Esforço
 | 2 | P1 | Dados do Discord passam pelo Supabase e ficam em logs de infraestrutura | `supabase/functions/discord/index.ts` e configuração do projeto | Metadados de rede ficam registrados por um operador | Menos dado retido | Baixo | Baixo | Declarado na política (feito). Conferir o tempo de retenção de logs no painel | LGPD art. 37 e 39 |
 | 3 | P1 | Sem canal de atendimento monitorado | E-mail e WhatsApp da política | Pedido sem resposta viola o art. 18 e o prazo do art. 19 | Atende os direitos | Nenhum | Baixo | Definir quem responde e em quanto tempo; registrar cada pedido | LGPD art. 18, 19 |
 | 4 | P1 | Sem registro de incidentes | Inexistente | A Resolução 15/2024 exige registrar todo incidente, mesmo sem comunicar | Prova de boa-fé em caso de problema | Nenhum | Baixo | Criar um arquivo `INCIDENTES.md` fora do repositório público, com data, causa e medidas | Res. CD/ANPD 15/2024, art. 10 |
-| 5 | P2 | Não se sabe se o Supabase tem contrato de tratamento de dados (DPA) aceito | Painel do Supabase (Não verificável aqui) | Operador precisa de contrato com o controlador | Conformidade com art. 39 | Nenhum | Baixo | Conferir no painel se os termos de processamento de dados estão aceitos | LGPD art. 39 |
-| 6 | P2 | Tempo de retenção de logs do Supabase desconhecido | Painel do Supabase (Não verificável aqui) | Política diz "pelo prazo de retenção do serviço", que precisa ser conhecido | Retenção conhecida e menor | Baixo | Baixo | Conferir o prazo e, se necessário, citá-lo na política | LGPD art. 15 e 16 |
-| 7 | P2 | jsDelivr e GitHub Pages recebem o endereço de quem usa o app web | `index.html` (Three.js do CDN) e hospedagem | Transferência de dado (IP) para fora do Brasil | Política explica o fluxo (feito) | Nenhum | Baixo | Declarado na política. Alternativa: servir o Three.js da própria página (`vendor/`, já existe) | LGPD art. 33 a 36; Res. CD/ANPD 19/2024 (a confirmar) |
+| 5 | P2 | Não se sabe se o Supabase tem contrato de tratamento de dados (DPA) aceito | Painel do Supabase (Não verificável aqui) | Operador precisa de contrato com o controlador | Conformidade com art. 39 | Nenhum | Baixo | **Feito** pelo responsável (aceite do DPA em supabase.com/legal/dpa). Guardar a confirmação | LGPD art. 39 |
+| 6 | P2 | Tempo de retenção de logs do Supabase desconhecido | Painel do Supabase (Não verificável aqui) | Política diz "pelo prazo de retenção do serviço", que precisa ser conhecido | Retenção conhecida e menor | Baixo | Baixo | **Feito**: 1 dia no plano gratuito, citado na política (commit ebe4d14) | LGPD art. 15 e 16 |
+| 7 | P2 | jsDelivr e GitHub Pages recebem o endereço de quem usa o app web | `index.html` (Three.js do CDN) e hospedagem | Transferência de dado (IP) para fora do Brasil | Política explica o fluxo (feito) | Nenhum | Baixo | **Feito**: Three.js servido do próprio site, sem CDN externo (commit 2397e2d, testado no navegador) | LGPD art. 33 a 36; Res. CD/ANPD 19/2024 (a confirmar) |
 | 8 | P2 | Crianças podem usar o bot em servidores do Discord | Público do Discord | Art. 14 e ECA Digital (a confirmar) | Menos risco de sanção | Nenhum | Baixo | Declarado que não é direcionado a menores (feito). Não há verificação de idade, pois o app não coleta dado de cadastro | LGPD art. 14; Lei 15.211/2025 (a confirmar) |
 | 9 | P2 | Não há encarregado (DPO) indicado | Inexistente | Agente de pequeno porte está dispensado, mas precisa de canal com o titular | Boa governança | Nenhum | Baixo | Canal publicado (feito). Indicar encarregado só se o projeto crescer | LGPD art. 41; Res. CD/ANPD 2/2022 e 18/2024 (a confirmar) |
 | 10 | P3 | Política sem nome completo do responsável | `privacidade.html` item 1 | Identificação do controlador (art. 9º) | Clareza | Nenhum | Baixo | Se quiser, acrescentar seu nome completo ao item 1 | LGPD art. 9º, I |
@@ -66,15 +66,15 @@ Os itens 1 e 10 a 12 não exigem nada de imediato. A lista está em ordem de pri
 - Evidência: **Confirmado** que não existe registro no projeto.
 - Correção: criar `INCIDENTES.md` fora do repositório público, ou em um local privado, com: data em que soube, o que aconteceu, dados afetados, número de pessoas, medidas tomadas e se houve comunicação. Guardar por no mínimo 5 anos (Res. CD/ANPD 15/2024, art. 10).
 
-**Item 5 — Contrato com o Supabase (DPA).**
+**Item 5 — Contrato com o Supabase (DPA, feito pelo responsável).**
 - Evidência: **Não verificável** daqui.
 - Correção: no painel do Supabase, conferir se os termos de processamento de dados estão aceitos na organização "Sites".
 
-**Item 6 — Retenção de logs.**
+**Item 6 — Retenção de logs (feito).** Plano gratuito: 1 dia, conforme docs do Supabase.
 - Evidência: **Não verificável** daqui.
 - Correção: conferir o prazo no painel e, se for relevante, citar na política.
 
-**Item 7 — CDN e GitHub Pages.**
+**Item 7 — CDN e GitHub Pages (feito).** Três.js agora vem de `vendor/`.
 - Evidência: **Confirmado** que `index.html` carrega `https://cdn.jsdelivr.net/npm/three@0.160.0/...` e que existe uma cópia em `vendor/`.
 - Correção possível: trocar a URL do CDN pelo `vendor/three.module.min.js` do próprio site. Isso elimina a transferência, mas exige mudar o código, então **não foi feito** (aguardando sua autorização).
 - Cuidado: o fallback já existe no código, então o risco de quebrar é baixo. Teste no navegador depois.
