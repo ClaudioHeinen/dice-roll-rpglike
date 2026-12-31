@@ -111,7 +111,6 @@ Os itens 1 e 10 a 12 não exigem nada de imediato. A lista está em ordem de pri
 - Painel do Supabase: tempo de retenção de logs, DPA aceito, região real do projeto, quem tem acesso à organização "Sites".
 - Painel do Discord: se o app tem outras configurações de privacidade além da URL da política.
 - Caixa de e-mail e WhatsApp: se alguém responde pedidos e em quanto tempo.
-- Versão do Google Apps Script: se a cópia publicada tem a mesma versão do `index.html` (ela pode estar desatualizada).
 - Texto da LGPD no Planalto e a consulta à ANPD: nesta avaliação, só confirmei a Resolução 15/2024 (fonte: cópia publicada pelo Ministério da Justiça no Diário Oficial). Os demais pontos do anexo estão marcados como "a confirmar".
 
 ## 8. Mapa de dados

@@ -273,7 +273,7 @@
   };
   const SOLIDS_3D = [2, 4, 6, 8, 10, 12, 20];  // d3 e d100 continuam em 2D
   // Three.js: a cópia do próprio site primeiro. O CDN só é usado se ela não existir
-  // (ex.: Apps Script, que serve só o index.html). No GitHub Pages o CDN não é chamado.
+  // (fallback de segurança caso a cópia local não carregue). No GitHub Pages o CDN não é chamado.
   const THREE_SOURCES = [
     './vendor/three.module.min.js',
     'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
