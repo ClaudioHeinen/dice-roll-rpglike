@@ -1,0 +1,39 @@
+# Aviso diário ao Supabase para o projeto gratuito não pausar por inatividade.
+# Configure os segredos em: Settings → Secrets and variables → Actions
+#   SUPABASE_URL       (ex.: https://pbiqjrpfllkeojjjkcbl.supabase.co)
+#   SUPABASE_ANON_KEY  (chave "anon"/publishable em Project Settings → API)
+# Observação: o Supabase não garante que isto evita a pausa. O único jeito garantido é o plano Pro.
+
+name: keepalive-supabase
+
+on:
+  schedule:
+    - cron: "17 12 * * *"    # 1 vez por dia, em horário UTC
+  workflow_dispatch: {}       # permite rodar manualmente pela aba Actions
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Chamadas à API do Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -e
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Faltam os segredos SUPABASE_URL e/ou SUPABASE_ANON_KEY."
+            exit 1
+          fi
+          # 3 chamadas espaçadas, para o projeto ter atividade real ao longo do dia
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              "$SUPABASE_URL/rest/v1/")
+            echo "chamada $i: HTTP $code"
+            [ "$code" = "200" ] || { echo "falhou"; exit 1; }
+            sleep 60
+          done
