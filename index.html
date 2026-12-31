@@ -15,7 +15,7 @@
   body {
     margin: 0; min-height: 100vh; padding: 24px 16px;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--txt);
-    background: radial-gradient(ellipse at top, var(--fundo-topo, #262b44) 0%, var(--fundo, #14161f) 65%);
+    background-color: var(--fundo, #14161f);
     display: flex; justify-content: center; -webkit-font-smoothing: antialiased;
   }
   main { width: min(960px, 100%); display: grid; gap: 16px; align-content: start; }
@@ -38,10 +38,10 @@
     position: relative; height: 340px; overflow: hidden; border-radius: 12px;
     border: 1px solid #222740;
   }
-  .stage[data-mesa="madeira"] { background: repeating-linear-gradient(90deg, #5a3a22 0 14px, #6b4628 14px 22px, #4d2f1a 22px 31px); }
-  .stage[data-mesa="couro"] { background: radial-gradient(circle at 30% 20%, #8a5632 0 1.5px, transparent 2.5px) 0 0 / 9px 9px, linear-gradient(135deg, #5b3620, #3f2414); }
-  .stage[data-mesa="metal"] { background: repeating-linear-gradient(45deg, #7d8594 0 3px, #9aa3b2 3px 6px), #8a93a3; }
-  .stage[data-mesa="liso"] { background: #2a2d3a; }
+  body[data-mesa="madeira"] { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--fundo) 85%, #000) 0 14px, var(--fundo) 14px 22px, color-mix(in srgb, var(--fundo) 75%, #000) 22px 31px); }
+  body[data-mesa="couro"] { background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--fundo) 60%, #fff) 0 1.5px, transparent 2.5px) 0 0 / 9px 9px, linear-gradient(135deg, var(--fundo), color-mix(in srgb, var(--fundo) 70%, #000)); }
+  body[data-mesa="metal"] { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--fundo) 80%, #fff) 0 3px, var(--fundo) 3px 6px); }
+  body[data-mesa="liso"] { background: var(--fundo); }
   .stage::before { content: ''; position: absolute; inset: 12px; border-radius: 10px; background: var(--feltro, #1d5c44); box-shadow: inset 0 0 30px rgba(0, 0, 0, .45); }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
   #stage { pointer-events: none; }
@@ -198,20 +198,24 @@
     <div><button type="button" id="perfil-excluir">Excluir este perfil</button></div>
   </fieldset>
   <fieldset>
-    <legend>Cores</legend>
-    <label>Fundo <input type="color" id="t-fundo"></label>
-    <label>Dados <input type="color" id="t-dado"></label>
-    <label>Números dos dados <input type="color" id="t-numero"></label>
-    <label>Feltro (área onde os dados rolam) <input type="color" id="t-feltro"></label>
-  </fieldset>
-  <fieldset>
-    <legend>Mesa</legend>
-    <label>Textura <select id="t-mesa">
+    <legend>Site</legend>
+    <label>Cor da mesa (fundo) <input type="color" id="t-fundo"></label>
+    <label>Painéis <input type="color" id="t-painel"></label>
+    <label>Botões <input type="color" id="t-botao"></label>
+    <label>Textos <input type="color" id="t-texto"></label>
+    <label>Destaque (títulos e botão principal) <input type="color" id="t-destaque"></label>
+    <label>Textura da mesa <select id="t-mesa">
       <option value="madeira">Madeira</option>
       <option value="couro">Couro</option>
       <option value="metal">Metal</option>
       <option value="liso">Liso</option>
     </select></label>
+  </fieldset>
+  <fieldset>
+    <legend>Dados e feltro</legend>
+    <label>Dados <input type="color" id="t-dado"></label>
+    <label>Números dos dados <input type="color" id="t-numero"></label>
+    <label>Feltro (área onde os dados rolam) <input type="color" id="t-feltro"></label>
   </fieldset>
   <div class="linha"><button type="button" id="t-salvar" class="primary">Salvar</button><button type="button" id="t-restaurar">Restaurar padrão</button></div>
   <p id="config-msg" role="status"></p>
@@ -732,10 +736,14 @@
   updateNotation();
   requestAnimationFrame(render);
 
-  // ---------- Tema: cores, mesa e feltro ----------
+  // ---------- Tema do site: fundo (mesa), painéis, botões, textos, destaque, dados e feltro ----------
   const SB_URL = 'https://pbiqjrpfllkeojjjkcbl.supabase.co';
   const SB_KEY = 'sb_publishable_wHctJKFMaJvUKkwy0evdTA_O3feSBxK';   // chave pública (segura no navegador com RLS)
-  const TEMA_PADRAO = { fundo: '#14161f', dado: '#f5f1e6', numero: '#1d1f2b', mesa: 'madeira', feltro: '#1d5c44' };
+  const TEMA_PADRAO = {
+    fundo: '#14161f', mesa: 'madeira', painel: '#1f2231', botao: '#2e3350', texto: '#eef0f6', destaque: '#ffd166',
+    dado: '#f5f1e6', numero: '#1d1f2b', feltro: '#1d5c44',
+  };
+  const CAMPOS_COR = ['fundo', 'painel', 'botao', 'texto', 'destaque', 'dado', 'numero', 'feltro'];
   const LIMITE_PERFIS = { basico: 1, avancado: 3, pro: 10 };
   const NOME_PLANO = { basico: 'Básico', avancado: 'Avançado', pro: 'Pro' };
   const CHAVE_LOCAL = 'rpg-tema-local', CHAVE_PERFIL = 'rpg-perfil-id';
@@ -745,32 +753,40 @@
 
   function temaLimpo(t) {
     const out = { ...TEMA_PADRAO };
-    for (const k of Object.keys(TEMA_PADRAO)) {
+    for (const k of CAMPOS_COR) {
       const v = t && t[k];
-      if (k === 'mesa') { if (['madeira', 'couro', 'metal', 'liso'].includes(v)) out.mesa = v; }
-      else if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) out[k] = v;
+      if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) out[k] = v;
     }
+    if (t && ['madeira', 'couro', 'metal', 'liso'].includes(t.mesa)) out.mesa = t.mesa;
     return out;
   }
 
   function aplicarTema(t) {
     TEMA = temaLimpo(t);
-    document.documentElement.style.setProperty('--fundo', TEMA.fundo);
-    document.documentElement.style.setProperty('--feltro', TEMA.feltro);
-    $('.stage').dataset.mesa = TEMA.mesa;
+    const st = document.documentElement.style;
+    st.setProperty('--fundo', TEMA.fundo);
+    st.setProperty('--panel', TEMA.painel);
+    st.setProperty('--raise', TEMA.botao);
+    st.setProperty('--txt', TEMA.texto);
+    st.setProperty('--accent', TEMA.destaque);
+    st.setProperty('--accent-hi', TEMA.destaque);
+    st.setProperty('--feltro', TEMA.feltro);
+    st.setProperty('--field', `color-mix(in srgb, ${TEMA.painel} 60%, #000)`);
+    document.body.dataset.mesa = TEMA.mesa;
     for (const k of Object.keys(matCache)) delete matCache[k];   // materiais com a cor antiga
   }
 
   const lerLocal = () => { try { return JSON.parse(localStorage.getItem(CHAVE_LOCAL)); } catch (_) { return null; } };
-  const lerForm = () => temaLimpo({
-    fundo: $('#t-fundo').value, dado: $('#t-dado').value, numero: $('#t-numero').value,
-    feltro: $('#t-feltro').value, mesa: $('#t-mesa').value,
-  });
+  const lerForm = () => {
+    const t = { mesa: $('#t-mesa').value };
+    for (const k of CAMPOS_COR) t[k] = $(`#t-${k}`).value;
+    return temaLimpo(t);
+  };
   function preencherForm(t) {
-    $('#t-fundo').value = t.fundo; $('#t-dado').value = t.dado; $('#t-numero').value = t.numero;
-    $('#t-feltro').value = t.feltro; $('#t-mesa').value = t.mesa;
+    for (const k of CAMPOS_COR) $(`#t-${k}`).value = t[k];
+    $('#t-mesa').value = t.mesa;
   }
-  for (const id of ['#t-fundo', '#t-dado', '#t-numero', '#t-feltro', '#t-mesa']) {
+  for (const id of [...CAMPOS_COR.map((k) => `#t-${k}`), '#t-mesa']) {
     $(id).addEventListener('input', () => aplicarTema(lerForm()));   // pré-visualização ao vivo
   }
 
