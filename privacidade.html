@@ -10,45 +10,69 @@
   h1 { font-size: 1.5rem; margin-top: 0; }
   h2 { font-size: 1.1rem; margin-top: 1.6em; }
   .muted { color: #666b7a; font-size: .9rem; }
+  nav a { margin-right: 12px; }
 </style>
 </head>
 <body>
 <main>
   <h1>Política de Privacidade — Rolador de Dados RPG</h1>
-  <p class="muted">Última atualização: 31/12/2026</p>
+  <p class="muted">Última atualização: 31/12/2026 · <a href="termos.html">Termos de Uso</a></p>
 
-  <p>Esta política explica quais dados o bot <strong>Rolador de Dados RPG</strong> e o app web usam, e o que acontece com eles.</p>
+  <p>Esta política explica quais dados pessoais o bot <strong>Rolador de Dados RPG</strong> e o app web usam, para quê, com quem são compartilhados, por quanto tempo ficam guardados e quais são os seus direitos, de acordo com a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018).</p>
 
-  <h2>1. Dados que o bot recebe</h2>
-  <p>Quando alguém usa os comandos <code>/r</code>, <code>/roll</code> ou <code>/rolar</code>, o bot recebe:</p>
+  <h2>1. Quem é o responsável</h2>
+  <p>O responsável pelo tratamento dos dados é a pessoa física que mantém o projeto, identificada pelos contatos do item 8. Não há empresa intermediária.</p>
+
+  <h2>2. Dados que o bot recebe e para quê</h2>
+  <p>Quando alguém usa os comandos <code>/r</code>, <code>/roll</code> ou <code>/rolar</code> em um servidor do Discord, o Discord envia ao bot:</p>
   <ul>
-    <li>o texto da rolagem digitado (por exemplo, <code>1d20+5 "Ataque"</code>);</li>
+    <li>o texto da rolagem digitado (por exemplo, <code>1d20+5 "Ataque"</code>), incluindo o nome que o usuário escolher para a rolagem;</li>
     <li>o tipo escolhido, se houver (Dano, Cura, Efeito, Ataque ou Teste);</li>
-    <li>os identificadores de usuário, canal e servidor que o próprio Discord envia junto com o comando.</li>
+    <li>os identificadores técnicos do usuário, do canal e do servidor, além de outros dados de contexto do comando (como o idioma do cliente) que fazem parte do pacote padrão do Discord.</li>
   </ul>
-  <p>Esses dados são usados apenas para montar e enviar a resposta da rolagem.</p>
+  <p><strong>Finalidade:</strong> montar e enviar a resposta da rolagem no canal onde o comando foi usado. Essa é a base legal de execução do serviço solicitado pelo próprio usuário (LGPD, art. 7º, V). Nenhum outro uso é feito.</p>
 
-  <h2>2. O que o bot não faz</h2>
+  <h2>3. Onde os dados são processados</h2>
+  <p>O bot roda em uma função de nuvem do Supabase, que recebe as requisições do Discord, verifica a assinatura de cada uma e envia a resposta. Por isso, os dados do item 2 passam pelos servidores do Supabase (região de São Paulo, Brasil) e, para envio da resposta, pelos servidores do Discord.</p>
+  <p>Para a infraestrutura, o Supabase registra metadados técnicos das requisições (como data e hora, endereço de rede e código de resposta) pelo período de retenção de logs do próprio serviço. Esses registros não são usados pelo projeto para perfil nem publicidade.</p>
+
+  <h2>4. Retenção (por quanto tempo)</h2>
   <ul>
-    <li>Não grava em banco de dados nem em arquivos o conteúdo das rolagens ou os identificadores de usuários.</li>
-    <li>Não envia dados para serviços de terceiros além da API do Discord.</li>
-    <li>Não vende, não compartilha e não usa os dados para publicidade ou perfil.</li>
+    <li>O bot não grava em banco de dados nem em arquivos o conteúdo das rolagens nem os identificadores de usuários.</li>
+    <li>Os registros técnicos de infraestrutura descritos no item 3 seguem o prazo de retenção de logs do Supabase.</li>
+    <li>Os dados do Discord seguem as regras de retenção do próprio Discord.</li>
   </ul>
 
-  <h2>3. App web</h2>
-  <p>O app web (<code>index.html</code>) roda inteiramente no navegador. Ele não usa cookies, não usa armazenamento local para dados pessoais e não envia as rolagens a nenhum servidor.</p>
+  <h2>5. Com quem os dados são compartilhados</h2>
+  <ul>
+    <li><strong>Discord:</strong> recebe a resposta da rolagem, como parte do funcionamento do serviço.</li>
+    <li><strong>Supabase:</strong> hospeda a função que processa os comandos (operador de dados).</li>
+  </ul>
+  <p>Não vendemos, não alugamos e não compartilhamos dados com outros terceiros. Não há publicidade, cookies de rastreamento nem perfil de usuário.</p>
 
-  <h2>4. Discord</h2>
-  <p>O uso do bot também está sujeito às <a href="https://discord.com/privacy">Políticas de Privacidade do Discord</a>.</p>
+  <h2>6. App web</h2>
+  <p>O app web (<code>index.html</code>) roda no seu navegador. Ele não usa cookies, não usa armazenamento local para dados pessoais e não envia as rolagens a nenhum servidor do projeto. Para mostrar os dados 3D, o navegador baixa a biblioteca Three.js do CDN jsDelivr, o que pode registrar o seu endereço de rede nos servidores desse CDN. A página é hospedada no GitHub Pages, que também pode registrar acessos conforme a política do GitHub.</p>
 
-  <h2>5. Contato</h2>
-  <p>Dúvidas sobre esta política:</p>
+  <h2>7. Seus direitos</h2>
+  <p>Você pode, a qualquer tempo, pedir: confirmação de que tratamos seus dados; acesso a eles; correção de dados incompletos ou desatualizados; anonimização, bloqueio ou eliminação de dados desnecessários; portabilidade; informação sobre compartilhamentos; e revisão de decisões tomadas somente com base em tratamento automatizado (o bot não toma nenhuma decisão desse tipo).</p>
+  <p>Para exercer esses direitos, use o contato do item 8. Respondemos em até 15 dias, conforme o art. 19 da LGPD. Se não ficar satisfeito, você pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+
+  <h2>8. Contato</h2>
   <ul>
     <li>E-mail: <a href="mailto:heinen.rpg@gmail.com">heinen.rpg@gmail.com</a></li>
     <li>WhatsApp: +55 (55) 99942-2293</li>
   </ul>
 
-  <h2>6. Alterações</h2>
+  <h2>9. Crianças e adolescentes</h2>
+  <p>O bot não é direcionado a crianças. O Discord exige idade mínima de 13 anos (ou a idade prevista na legislação do seu país) para criar conta. Não coletamos dados de menores de forma intencional nem fazemos perfil ou publicidade direcionada a eles.</p>
+
+  <h2>10. Segurança e incidentes</h2>
+  <p>Os segredos do bot (token do Discord e chaves da função) ficam guardados apenas nas configurações de cada serviço, fora do código publicado. Se houver incidente de segurança com risco ou dano relevante aos usuários, comunicaremos a ANPD e os usuários afetados no prazo previsto na Resolução CD/ANPD nº 15/2024.</p>
+
+  <h2>11. Discord</h2>
+  <p>O uso do bot também está sujeito às <a href="https://discord.com/privacy">Políticas de Privacidade do Discord</a>.</p>
+
+  <h2>12. Alterações</h2>
   <p>Se esta política mudar, a nova versão será publicada nesta mesma página, com a data de atualização revisada.</p>
 </main>
 </body>
