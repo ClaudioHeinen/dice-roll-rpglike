@@ -148,8 +148,12 @@
     8: [4, 0], 10: [5, Math.PI / 2], 12: [5, -Math.PI / 2], 20: [6, 0],
   };
   const SOLIDS_3D = [2, 4, 6, 8, 10, 12, 20];  // d3 e d100 continuam em 2D
-  // Three.js: sempre a cópia que vem no repositório (sem chamada a CDN externo)
-  const THREE_SOURCES = ['./vendor/three.module.min.js'];
+  // Three.js: a cópia do próprio site primeiro. O CDN só é usado se ela não existir
+  // (ex.: Apps Script, que serve só o index.html). No GitHub Pages o CDN não é chamado.
+  const THREE_SOURCES = [
+    './vendor/three.module.min.js',
+    'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
+  ];
 
   const $ = (s) => document.querySelector(s);
   const canvas = $('#stage');             // 2D: dados simples e total
