@@ -148,11 +148,8 @@
     8: [4, 0], 10: [5, Math.PI / 2], 12: [5, -Math.PI / 2], 20: [6, 0],
   };
   const SOLIDS_3D = [2, 4, 6, 8, 10, 12, 20];  // d3 e d100 continuam em 2D
-  // Three.js: tenta o CDN e, se falhar, a cópia que vem no repositório
-  const THREE_SOURCES = [
-    'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
-    './vendor/three.module.min.js',
-  ];
+  // Three.js: sempre a cópia que vem no repositório (sem chamada a CDN externo)
+  const THREE_SOURCES = ['./vendor/three.module.min.js'];
 
   const $ = (s) => document.querySelector(s);
   const canvas = $('#stage');             // 2D: dados simples e total
