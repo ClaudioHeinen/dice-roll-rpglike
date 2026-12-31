@@ -89,6 +89,16 @@
   .dica { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
   #conta-msg, #config-msg { margin: 0; min-height: 1.3em; font-size: .9rem; color: var(--accent-hi); }
   #conta-msg:empty, #config-msg:empty { min-height: 0; }
+  .confirmar { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 8px 4px; }
+  .confirmar h3 { margin: 0; font-size: 1.2rem; }
+  .confirmar p { margin: 0; line-height: 1.5; }
+  .confirmar b { color: var(--accent); word-break: break-all; }
+  .confirmar-ico { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; background: var(--accent); color: #1d1f2b; }
+  .confirmar button { width: 100%; }
+  .aviso { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 100; width: min(460px, calc(100vw - 32px)); display: flex; gap: 12px; align-items: center; padding: 14px 18px; border-radius: 14px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-weight: 600; animation: avisoEntra .35s ease-out; }
+  .aviso .ico { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #1d1f2b; font-weight: 900; }
+  .aviso small { display: block; font-weight: 500; color: var(--muted); margin-top: 2px; }
+  @keyframes avisoEntra { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
   #result { margin-top: 12px; min-height: 1.6em; font-size: 1.05rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   #result b { color: var(--accent); }
   .quick { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -216,6 +226,14 @@
     <label>Nova senha <input id="n-senha" type="password" autocomplete="new-password" minlength="8" required></label>
     <button type="submit" class="primary">Salvar nova senha</button>
   </form>
+  <div id="conta-confirmar" class="confirmar" hidden>
+    <div class="confirmar-ico" aria-hidden="true">✉</div>
+    <h3>Confira seu e-mail</h3>
+    <p>Enviamos um link de confirmação para <b id="confirmar-email"></b>. Clique nele para ativar sua conta.</p>
+    <p class="dica">Não chegou? Veja o spam ou peça um novo link.</p>
+    <button type="button" id="btn-reenviar">Reenviar e-mail</button>
+    <button type="button" id="btn-ja-confirmei" class="primary">Já confirmei, quero entrar</button>
+  </div>
   <p id="conta-msg" role="status"></p>
 </dialog>
 
@@ -263,6 +281,7 @@
   </div>
   <p id="config-msg" role="status"></p>
 </dialog>
+<div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
 
 <script>
 (() => {
@@ -935,6 +954,7 @@
     sb = window.supabase.createClient(SB_URL, SB_KEY);
     sb.auth.onAuthStateChange((evento, sessao) => {
       if (evento === 'PASSWORD_RECOVERY') mostrarNovaSenha();
+      if (evento === 'SIGNED_IN' && sessao) avisar('Bem-vindo(a), ' + (sessao.user.user_metadata.nome || 'de volta') + '!', 'Sua conta está ativa e suas configurações foram carregadas.');
       carregarConta(sessao);
     });
   }
@@ -1010,10 +1030,42 @@
   }
 
   // ---------- Eventos da conta e das configurações ----------
-  $('#btn-conta').addEventListener('click', () => { setModo('entrar'); atualizarUI(); $('#dlg-conta').showModal(); });
+  $('#btn-conta').addEventListener('click', () => { $('#conta-confirmar').hidden = true; $('#conta-visitante').hidden = false; setModo('entrar'); atualizarUI(); $('#dlg-conta').showModal(); });
   $('#btn-config').addEventListener('click', () => { atualizarUI(); msgConfig(''); $('#dlg-config').showModal(); });
   document.querySelectorAll('[data-fechar]').forEach((b) => b.addEventListener('click', () => $(`#${b.dataset.fechar}`).close()));
   document.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => setModo(b.dataset.aba)));
+
+  let avisoTimer = null;
+  function avisar(titulo, detalhe) {
+    const el = $('#aviso');
+    el.replaceChildren();
+    const ico = document.createElement('span'); ico.className = 'ico'; ico.textContent = '✓';
+    const txt = document.createElement('div'); txt.textContent = titulo;
+    if (detalhe) { const sm = document.createElement('small'); sm.textContent = detalhe; txt.append(sm); }
+    el.append(ico, txt);
+    el.hidden = false;
+    clearTimeout(avisoTimer);
+    avisoTimer = setTimeout(() => { el.hidden = true; }, 6000);
+  }
+
+  function mostrarConfirmacao(email) {
+    $('#confirmar-email').textContent = email;
+    $('#conta-visitante').hidden = true;
+    $('#conta-confirmar').hidden = false;
+    msgConta('');
+  }
+
+  $('#btn-reenviar').addEventListener('click', async () => {
+    const email = $('#confirmar-email').textContent;
+    const r = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.href.split('#')[0].split('?')[0] } });
+    msgConta(r.error ? traduzirErro(r.error.message) : 'Novo link enviado. Confira o spam também.');
+  });
+  $('#btn-ja-confirmei').addEventListener('click', () => {
+    $('#conta-confirmar').hidden = true;
+    $('#conta-visitante').hidden = false;
+    setModo('entrar');
+    $('#c-email').value = $('#confirmar-email').textContent;
+  });
 
   $('#form-conta').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1026,7 +1078,11 @@
     } else if (modo === 'criar') {
       if (!nome) return msgConta('Informe seu nome.');
       r = await sb.auth.signUp({ email, password: senha, options: { data: { nome }, emailRedirectTo: aqui } });
-      if (!r.error) return msgConta('Enviamos um e-mail de confirmação. Confirme e depois entre.');
+      if (!r.error) {
+        $('#form-conta').reset();
+        if (r.data.session) { $('#dlg-conta').close(); return; }   // confirmação desligada: já entra
+        return mostrarConfirmacao(email);                          // confirmação ligada: pede para confirmar
+      }
       // o Supabase esconde o motivo real: quando o e-mail já existe, o gatilho do banco falha com esta mensagem
       if (/Database error saving new user/i.test(r.error.message)) return msgConta('Este e-mail já possui cadastro. Entre com sua senha ou use "Esqueci a senha".');
     } else {
