@@ -1027,6 +1027,8 @@
       if (!nome) return msgConta('Informe seu nome.');
       r = await sb.auth.signUp({ email, password: senha, options: { data: { nome }, emailRedirectTo: aqui } });
       if (!r.error) return msgConta('Enviamos um e-mail de confirmação. Confirme e depois entre.');
+      // o Supabase esconde o motivo real: quando o e-mail já existe, o gatilho do banco falha com esta mensagem
+      if (/Database error saving new user/i.test(r.error.message)) return msgConta('Este e-mail já possui cadastro. Entre com sua senha ou use "Esqueci a senha".');
     } else {
       r = await sb.auth.resetPasswordForEmail(email, { redirectTo: aqui });
       if (!r.error) return msgConta('Se o e-mail existir, enviamos um link para criar uma nova senha.');
