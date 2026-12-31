@@ -1,4 +1,4 @@
-// Bot do Discord: comando /rolar com animação em mensagem editada.
+// Bot do Discord: comandos /rolar, /roll e /r com animação em mensagem editada.
 // Requer discord.js v14 e as variáveis: DISCORD_TOKEN, DISCORD_CLIENT_ID
 // (opcional: DISCORD_GUILD_ID para registrar o comando na hora, em um servidor só).
 import { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder } from 'discord.js';
@@ -14,23 +14,26 @@ const FRAMES = 6;        // quadros da animação
 const FRAME_MS = 900;    // intervalo entre quadros (evita rate limit do Discord)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const command = new SlashCommandBuilder()
-  .setName('rolar')
-  .setDescription('Rola dados de RPG: d20, 2d6+3, d% (d100), d2 (moeda)')
-  .addStringOption((o) =>
-    o.setName('dado')
-      .setDescription('Notação do dado. Ex.: d20, 3d8+2, d%, d2')
-      .setRequired(true)
-      .setMaxLength(20))
-  .toJSON();
+const COMMAND_NAMES = ['rolar', 'roll', 'r'];
+
+const commands = COMMAND_NAMES.map((name) =>
+  new SlashCommandBuilder()
+    .setName(name)
+    .setDescription('Rola dados de RPG: d20, 2d6+3, d% (d100), d2 (moeda)')
+    .addStringOption((o) =>
+      o.setName('dado')
+        .setDescription('Notação do dado. Ex.: d20, 3d8+2, d%, d2')
+        .setRequired(true)
+        .setMaxLength(20))
+    .toJSON());
 
 async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(DISCORD_TOKEN);
   const route = DISCORD_GUILD_ID
     ? Routes.applicationGuildCommands(DISCORD_CLIENT_ID, DISCORD_GUILD_ID)
     : Routes.applicationCommands(DISCORD_CLIENT_ID);
-  await rest.put(route, { body: [command] });
-  console.log(`Comando /rolar registrado (${DISCORD_GUILD_ID ? 'servidor' : 'global'}).`);
+  await rest.put(route, { body: commands });
+  console.log(`Comandos ${COMMAND_NAMES.map((n) => '/' + n).join(', ')} registrados (${DISCORD_GUILD_ID ? 'servidor' : 'global'}).`);
 }
 
 function formatRoll(r) {
@@ -49,7 +52,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.once('ready', (c) => console.log(`Online como ${c.user.tag}`));
 
 client.on('interactionCreate', async (interaction) => {
-  if (!interaction.isChatInputCommand() || interaction.commandName !== 'rolar') return;
+  if (!interaction.isChatInputCommand() || !COMMAND_NAMES.includes(interaction.commandName)) return;
 
   let spec;
   try {
